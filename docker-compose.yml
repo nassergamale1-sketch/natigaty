@@ -1,0 +1,39 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-thanaweya}
+      POSTGRES_USER: ${POSTGRES_USER:-thanaweya}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-thanaweya}
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    volumes: [redis_data:/data]
+  backend:
+    build: ./backend
+    env_file: .env
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_started}
+    restart: unless-stopped
+    volumes: [./data:/data:ro]
+  frontend:
+    build: ./frontend
+    environment:
+      NEXT_PUBLIC_API_URL: /api
+    restart: unless-stopped
+  nginx:
+    image: nginx:1.27-alpine
+    ports: ["80:80"]
+    volumes: [./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro]
+    depends_on: [backend, frontend]
+    restart: unless-stopped
+volumes:
+  postgres_data:
+  redis_data:
